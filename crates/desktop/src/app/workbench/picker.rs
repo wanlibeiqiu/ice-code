@@ -6,9 +6,7 @@ use iced::{
     widget::{Space, column, container, row, text},
 };
 use shadcn_iced::{
-    card::{Size, card},
-    input::input,
-    primitive::Pressable,
+    button::Size as ButtonSize, icon::lucide, input::input, primitive::Pressable,
     sidebar::button_style,
 };
 use t3coder_core::{
@@ -21,7 +19,7 @@ use crate::app::{
     backend,
     i18n::Locale,
     scrolling,
-    style::{self, ButtonStyle, Colors},
+    style::{self, ButtonStyle, Colors, Radius, ShadowLevel, TypeScale},
 };
 
 #[derive(Clone, Debug)]
@@ -262,11 +260,12 @@ impl Picker {
     pub(super) fn view(&self, locale: Locale, cs: Colors) -> Element<'_, Message> {
         let pt = locale.panels();
         let busy = self.preparing.is_some();
-        let sources = Source::ALL
+        let sources_row = Source::ALL
             .into_iter()
             .filter(|source| self.server.is_none() || *source == Source::Local)
-            .fold(row![].spacing(4), |row, source| {
-                let variant = if self.source == source {
+            .fold(row![].spacing(2), |row, source| {
+                let selected = self.source == source;
+                let variant = if selected {
                     ButtonStyle::Selected
                 } else {
                     ButtonStyle::Quiet
@@ -280,9 +279,14 @@ impl Picker {
                         },
                         variant,
                     )
+                    .size(ButtonSize::Sm)
+                    .text_size(TypeScale::UI)
                     .on_press_maybe((!busy).then_some(Message::Source(source))),
                 )
             });
+        let sources =
+            style::bordered_surface(sources_row, cs.surface_subtle, cs.border_subtle, Radius::MD)
+                .padding(3);
         let directory_label = if self.source == Source::Local {
             pt.picker_directory_path
         } else {
@@ -290,23 +294,31 @@ impl Picker {
         };
         let mut directory = input(directory_label, &self.input)
             .invalid(self.error.is_some() && self.source == Source::Local)
-            .text_size(style::TEXT_SIZE)
+            .text_size(TypeScale::UI)
             .width(Fill);
         if !busy {
             directory = directory.on_input(Message::Edit).on_submit(Message::Browse);
         }
         let path = row![
-            (self.source != Source::Local).then(|| text(directory_label).size(style::TEXT_SIZE)),
+            (self.source != Source::Local)
+                .then(|| text(directory_label).size(TypeScale::UI).color(cs.muted)),
             directory,
             style::control(locale.common().browse, ButtonStyle::Quiet)
+                .size(ButtonSize::Sm)
                 .on_press_maybe((!busy).then_some(Message::Browse)),
         ]
         .spacing(8)
         .align_y(Center);
-        let mut list = column![].spacing(3);
+        let mut list = column![].spacing(2);
         if let Some(listing) = &self.listing {
             if let Some(parent) = listing.parent.parent() {
-                list = list.push(folder_row(pt.picker_up_parent_folder, parent, busy));
+                list = list.push(folder_row(
+                    pt.picker_up_parent_folder,
+                    parent,
+                    true,
+                    busy,
+                    cs,
+                ));
             }
             for directory in &listing.directories {
                 let name = directory
@@ -314,13 +326,12 @@ impl Picker {
                     .unwrap_or(directory.as_os_str())
                     .to_string_lossy()
                     .into_owned();
-                list = list.push(folder_row(name, directory, busy));
+                list = list.push(folder_row(name, directory, false, busy, cs));
             }
         }
-        let mut body = column![sources].spacing(10);
+        let mut body = column![sources].spacing(12);
         if self.source == Source::Clone {
-            let mut remote =
-                input(pt.picker_git_repo_url, &self.remote).text_size(style::TEXT_SIZE);
+            let mut remote = input(pt.picker_git_repo_url, &self.remote).text_size(TypeScale::UI);
             if !busy {
                 remote = remote.on_input(Message::Remote);
             }
@@ -332,7 +343,7 @@ impl Picker {
             } else {
                 pt.picker_new_folder_name
             };
-            let mut name = input(label, &self.name).text_size(style::TEXT_SIZE);
+            let mut name = input(label, &self.name).text_size(TypeScale::UI);
             if !busy {
                 name = name.on_input(Message::Name);
             }
@@ -340,25 +351,77 @@ impl Picker {
         }
         body = body.push(path);
         if let Some(error) = &self.error {
-            body = body.push(text(error.message(locale)).size(13).color(cs.danger));
+            body = body.push(
+                style::bordered_surface(
+                    row![
+                        lucide::CIRCLE_ALERT.sized(14).color(cs.danger),
+                        text(error.message(locale))
+                            .size(TypeScale::UI)
+                            .color(cs.danger),
+                    ]
+                    .spacing(7)
+                    .align_y(Center),
+                    cs.danger.scale_alpha(0.08),
+                    cs.danger.scale_alpha(0.24),
+                    Radius::MD,
+                )
+                .padding([7, 10])
+                .width(Fill),
+            );
         }
+        let list_well = style::bordered_surface(
+            scrolling::vertical(list.padding(4), |scroll| scroll.height(Fill)),
+            cs.surface_subtle,
+            cs.border_subtle,
+            Radius::LG,
+        )
+        .width(Fill)
+        .height(Fill);
         let label = match (busy, self.source) {
             (true, Source::Clone) => pt.picker_cloning,
             (true, _) => pt.picker_creating,
             (false, source) => source.submit_label(locale),
         };
+        let header = row![
+            text(locale.workbench().add_project)
+                .size(TypeScale::SUBTITLE)
+                .font(shadcn_iced::font::semibold())
+                .color(cs.text),
+            Space::new().width(Fill),
+            style::control(locale.common().cancel, ButtonStyle::Quiet)
+                .size(ButtonSize::Sm)
+                .on_press_maybe((!busy).then_some(Message::Cancel)),
+        ]
+        .align_y(Center)
+        .padding([14, 18]);
         let open = style::control(label, ButtonStyle::Primary)
+            .size(ButtonSize::Sm)
+            .padding_x(14.0)
             .on_press_maybe((!busy && self.ready()).then_some(Message::Open));
-        let panel = card()
-            .size(Size::Sm)
-            .title(locale.workbench().add_project)
-            .action(
-                style::control(locale.common().cancel, ButtonStyle::Quiet)
-                    .on_press_maybe((!busy).then_some(Message::Cancel)),
-            )
-            .content(body.push(scrolling::vertical(list, |scroll| scroll.height(Fill))))
-            .footer(row![Space::new().width(Fill), open])
-            .width(Fill);
+        let footer = row![Space::new().width(Fill), open]
+            .align_y(Center)
+            .padding([12, 18]);
+        let panel = style::elevated_surface(
+            column![
+                header,
+                style::hairline_h(cs.border_subtle, 0.0),
+                container(body.push(list_well))
+                    .padding([14, 18])
+                    .width(Fill)
+                    .height(Fill),
+                style::hairline_h(cs.border_subtle, 0.0),
+                footer,
+            ]
+            .width(Fill)
+            .height(Fill),
+            cs.surface,
+            cs.border,
+            Radius::XL,
+            ShadowLevel::Subtle,
+            cs.dark,
+        )
+        .width(Fill)
+        .height(Fill);
         container(container(panel).max_width(640))
             .padding(28)
             .center_x(Fill)
@@ -367,8 +430,28 @@ impl Picker {
     }
 }
 
-fn folder_row(label: impl Into<String>, path: &Path, busy: bool) -> Element<'static, Message> {
-    Pressable::new(text(label.into()).size(style::TEXT_SIZE).width(Fill))
+fn folder_row(
+    label: impl Into<String>,
+    path: &Path,
+    is_parent: bool,
+    busy: bool,
+    cs: Colors,
+) -> Element<'static, Message> {
+    let icon = if is_parent {
+        lucide::CORNER_LEFT_UP
+    } else {
+        lucide::FOLDER
+    };
+    let content = row![
+        icon.sized(14).color(cs.muted),
+        text(label.into())
+            .size(TypeScale::UI)
+            .color(if is_parent { cs.muted } else { cs.text })
+            .width(Fill),
+    ]
+    .align_y(Center)
+    .spacing(8);
+    Pressable::new(content)
         .width(Fill)
         .padding([7, 10])
         .disabled(busy)

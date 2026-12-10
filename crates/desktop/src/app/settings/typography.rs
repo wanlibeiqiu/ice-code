@@ -25,8 +25,8 @@ impl Typography {
     pub(super) const DEFAULTS: Self = Self {
         chat_font: TextFont::Default,
         input_font: TextFont::Default,
-        chat_size: 10,
-        input_size: 11,
+        chat_size: 14,
+        input_size: 14,
         wrap_code: true,
     };
 
@@ -60,6 +60,9 @@ impl TextFont {
 
     pub(in crate::app) fn font(self) -> Font {
         let family = match self {
+            #[cfg(windows)]
+            Self::Default => return Font::DEFAULT,
+            #[cfg(not(windows))]
             Self::Default => return shadcn_iced::font::sans(),
             Self::SansSerif => font::Family::SansSerif,
             Self::Serif => font::Family::Serif,
@@ -68,6 +71,14 @@ impl TextFont {
         Font {
             family,
             ..Font::DEFAULT
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(in crate::app) fn font_for(self, locale: Locale) -> Font {
+        match self {
+            Self::Default => crate::app::style::font_ui(locale),
+            other => other.font(),
         }
     }
     pub(in crate::app) fn label(self, locale: Locale) -> &'static str {

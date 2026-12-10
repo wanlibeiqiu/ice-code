@@ -8,7 +8,7 @@ use iced::{
     Center, ContentFit, Element, Fill, Right,
     widget::{Space, column, container, image, row, text},
 };
-use shadcn_iced::{attachment::attachment, bubble, button::Size, icon::lucide, tooltip::tooltip};
+use shadcn_iced::{attachment::attachment, button::Size, icon::lucide, tooltip::tooltip};
 use t3coder_core::orchestration::{
     Activity, ActivityKind, ActivityStatus, Attachment, AttachmentKind, Run, RunStatus,
 };
@@ -20,8 +20,9 @@ use super::{Disclosure, ForkButton, Message, navigation};
 mod activity;
 use crate::app::{
     i18n::Locale,
-    settings::{Preferences, TimeFormat},
-    style::{self, ButtonStyle, Colors},
+    motion,
+    settings::{Preferences, TimeFormat, typography::TextFont},
+    style::{self, ButtonStyle, Colors, Radius, TypeScale},
 };
 
 pub(super) struct UserMessage<'a> {
@@ -34,6 +35,7 @@ pub(super) struct UserMessage<'a> {
 
 pub(super) struct Cards<'a> {
     pub(super) selection: &'a super::selection::Document,
+    pub(super) disclosures: &'a motion::SpringMap<Disclosure>,
     pub(super) locale: Locale,
     pub(super) preferences: Preferences,
     pub(super) width: f32,
@@ -149,21 +151,17 @@ impl Cards<'_> {
             card = card.push(container(files).align_right(Fill));
         }
         if !message.text.trim().is_empty() {
-            let body = formatted.unwrap_or_else(|| {
-                self.selection
-                    .plain(message.text, size, typography.chat_font.font(), None)
-            });
+            let chat_font = if typography.chat_font == TextFont::Default {
+                style::font_ui(self.locale)
+            } else {
+                typography.chat_font.font()
+            };
+            let body = formatted
+                .unwrap_or_else(|| self.selection.plain(message.text, size, chat_font, None));
             card = card.push(
-                container(body)
+                style::bordered_surface(body, cs.surface_subtle, cs.border_subtle, Radius::LG)
                     .max_width(width * 0.8)
-                    .padding([size * 0.5, size * 0.8])
-                    .style(|theme| {
-                        bubble::style(
-                            theme,
-                            bubble::Variant::Secondary,
-                            iced::widget::button::Status::Active,
-                        )
-                    }),
+                    .padding([10.0, 14.0]),
             );
         }
         let mut meta = row![].spacing(4).align_y(Center);
@@ -195,6 +193,7 @@ impl Cards<'_> {
         let font_size = self.preferences.typography.chat_size();
         let key = Disclosure::Work(run.id, group);
         let opened = expanded.contains(&key);
+        let progress = self.disclosures.progress(&key, opened);
         let label: Element<'_, Message> = if let Some(item) = live {
             activity::animated(activity::current(item, self.locale), font_size, cs)
         } else if items.is_empty() && run.status.is_active() {
@@ -205,10 +204,16 @@ impl Cards<'_> {
             } else {
                 activity::summary(&items, self.locale)
             };
-            text(title).size(font_size).color(cs.muted).into()
+            row![
+                lucide::SPARKLES.sized(13).color(cs.faint),
+                text(title).size(font_size).color(cs.muted),
+            ]
+            .align_y(Center)
+            .spacing(6)
+            .into()
         };
         let main: Element<'_, Message> = if items.is_empty() {
-            container(label).padding([3, 4]).into()
+            container(label).padding([4, 6]).into()
         } else {
             let arrow = if opened {
                 lucide::CHEVRON_DOWN
@@ -216,11 +221,11 @@ impl Cards<'_> {
                 lucide::CHEVRON_RIGHT
             };
             shadcn_iced::primitive::Pressable::new(
-                row![label, arrow.sized(font_size).color(cs.muted)]
+                row![label, arrow.sized(13).color(cs.faint)]
                     .align_y(Center)
-                    .spacing(font_size * 0.4),
+                    .spacing(6),
             )
-            .padding([font_size * 0.25, 4.0])
+            .padding([5.0, 8.0])
             .focusable(true)
             .style(|theme, status| {
                 shadcn_iced::button::style(theme, status, shadcn_iced::button::Variant::Ghost)
@@ -228,16 +233,22 @@ impl Cards<'_> {
             .on_press(Message::Toggle(key))
             .into()
         };
-        let mut card = column![main].spacing(font_size * 0.3).width(Fill);
-        if opened {
+        let mut card = column![main].width(Fill);
+        if !items.is_empty() && (opened || progress > 0.001) {
             let entries = items
                 .into_iter()
                 .map(|item| activity::entry(self, item, run.id, expanded));
-            card = card.push(
+            let rail = style::surface(Space::new().width(1.5).height(Fill), cs.border, 1.0);
+            let timeline_body = row![
+                container(rail).padding(iced::Padding::ZERO.left(12.0).top(4.0).bottom(4.0)),
                 iced::widget::Column::with_children(entries)
-                    .padding([0, 4])
+                    .spacing(2)
                     .width(Fill),
-            );
+            ]
+            .spacing(10)
+            .padding(iced::Padding::ZERO.top(4.0).right(4.0).bottom(2.0))
+            .width(Fill);
+            card = card.push(motion::collapse(progress, opened, timeline_body).fade(true));
         }
         card.into()
     }
@@ -280,39 +291,43 @@ pub(super) fn changed_files<'a>(
     run: Uuid,
     files: &'a [TurnFile],
     expanded: &HashSet<Disclosure>,
+    disclosures: &motion::SpringMap<Disclosure>,
     chat_size: f32,
     locale: Locale,
     cs: Colors,
 ) -> Element<'a, Message> {
     let tt = locale.transcript();
-    let size = (chat_size * 0.94).clamp(8.0, 22.0);
-    let gap = (size * 0.44).max(4.0);
+    let size = (chat_size * 0.92).clamp(TypeScale::CAPTION, 20.0);
+    let gap = (size * 0.45).max(5.0);
     let (added, removed) = totals(files);
     let title = locale.changed_files_count(files.len());
     let mut body = column![
         row![
+            lucide::FILE_DIFF.sized(14).color(cs.muted),
             text(title)
-                .size(chat_size)
-                .font(shadcn_iced::font::medium()),
+                .size(TypeScale::UI)
+                .font(style::font_heading(locale))
+                .color(cs.text),
             stats(added, removed, size, cs),
             Space::new().width(Fill),
             style::control_with(
                 row![
-                    text(tt.open_diff).size(size),
-                    lucide::ARROW_UP_RIGHT.sized(size + 1.0)
+                    text(tt.open_diff).size(TypeScale::CAPTION).color(cs.muted),
+                    lucide::ARROW_UP_RIGHT.sized(13).color(cs.muted)
                 ]
                 .align_y(Center)
                 .spacing(4),
                 ButtonStyle::Quiet,
             )
             .size(Size::Xs)
-            .padding_x(3.0)
+            .padding_x(6.0)
             .on_press(Message::InspectDiff(run, None)),
         ]
         .align_y(Center)
-        .spacing(gap * 1.5)
+        .spacing(8),
+        style::hairline_h(cs.border_subtle, 0.0),
     ]
-    .spacing(1);
+    .spacing(6);
     let mut groups = BTreeMap::<&str, Vec<(usize, &TurnFile)>>::new();
     for (index, file) in files.iter().enumerate() {
         let group = file.path.rsplit_once('/').map_or("", |(parent, _)| parent);
@@ -322,6 +337,11 @@ pub(super) fn changed_files<'a>(
         let key = Disclosure::Folder(run, group.to_owned());
         let grouped = !group.is_empty() && rows.len() > 1;
         let open = !grouped || expanded.contains(&key);
+        let progress = if grouped {
+            disclosures.progress(&key, open)
+        } else {
+            1.0
+        };
         if grouped {
             let (added, removed) = rows
                 .iter()
@@ -351,7 +371,8 @@ pub(super) fn changed_files<'a>(
             .width(Fill);
             body = body.push(change_row(label, Message::Toggle(key), gap));
         }
-        if open {
+        if open || progress > 0.001 {
+            let mut entries = Vec::with_capacity(rows.len());
             for (index, file) in rows {
                 let name = file.path.rsplit('/').next().unwrap_or(&file.path);
                 let (added, removed) = lines(file);
@@ -379,15 +400,32 @@ pub(super) fn changed_files<'a>(
                 .spacing(gap)
                 .align_y(Center)
                 .width(Fill);
-                body = body.push(tooltip(
-                    change_row(label, Message::InspectDiff(run, Some(index)), gap),
-                    file.path.as_str(),
-                ));
+                entries.push(
+                    tooltip(
+                        change_row(label, Message::InspectDiff(run, Some(index)), gap),
+                        file.path.as_str(),
+                    )
+                    .into(),
+                );
+            }
+            if grouped {
+                body = body.push(
+                    motion::collapse(
+                        progress,
+                        open,
+                        iced::widget::Column::with_children(entries)
+                            .spacing(1)
+                            .width(Fill),
+                    )
+                    .fade(true),
+                );
+            } else {
+                body = body.extend(entries);
             }
         }
     }
-    style::surface(body, cs.muted.scale_alpha(0.055), gap * 1.5)
-        .padding([gap, gap * 1.8])
+    style::bordered_surface(body, cs.surface, cs.border_subtle, Radius::LG)
+        .padding([10, 12])
         .width(Fill)
         .into()
 }
@@ -534,11 +572,11 @@ fn duration(run: &Run, locale: Locale) -> String {
 
 fn time_label(at: &str, format: TimeFormat, cs: Colors) -> Element<'_, Message> {
     let Ok(at) = OffsetDateTime::parse(at, &Rfc3339) else {
-        return text(at).size(style::TEXT_SIZE).color(cs.muted).into();
+        return text(at).size(TypeScale::CAPTION).color(cs.faint).into();
     };
     let offset = UtcOffset::local_offset_at(at).unwrap_or(at.offset());
     let local = at.to_offset(offset);
     let clock = format.clock(local);
     let full = format!("{} {} {}", local.date(), local.time(), offset);
-    tooltip(text(clock).size(style::TEXT_SIZE).color(cs.muted), full).into()
+    tooltip(text(clock).size(TypeScale::CAPTION).color(cs.faint), full).into()
 }

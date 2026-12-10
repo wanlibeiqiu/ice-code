@@ -17,7 +17,7 @@ use t3coder_core::orchestration::{Subagent, Thread};
 use super::{sidebar, transcript};
 use crate::app::{
     i18n::Locale,
-    style::{self, ButtonStyle, Colors},
+    style::{self, ButtonStyle, Colors, Radius, TypeScale},
 };
 
 #[derive(Clone, Debug)]
@@ -58,6 +58,14 @@ pub(super) struct Agents {
 }
 
 impl Agents {
+    pub(super) fn is_animating(&self) -> bool {
+        self.transcript.is_animating()
+    }
+
+    pub(super) fn advance_motion(&mut self, dt: f32) {
+        self.transcript.advance_motion(dt);
+    }
+
     pub(super) fn active(&self) -> bool {
         !self.path.is_empty()
     }
@@ -162,13 +170,24 @@ impl Agents {
     }
 
     pub(super) fn view_loading<'a>(&self, locale: Locale, cs: Colors) -> Element<'a, Message> {
-        let mut body = column![].spacing(9).align_x(Center);
+        let mut body = column![].spacing(10).align_x(Center);
         if let Some(error) = &self.error {
             body = body
                 .push(
-                    text(error.message(locale).to_owned())
-                        .size(14)
-                        .color(cs.danger),
+                    style::bordered_surface(
+                        row![
+                            lucide::CIRCLE_ALERT.sized(14).color(cs.danger),
+                            text(error.message(locale).to_owned())
+                                .size(TypeScale::UI)
+                                .color(cs.danger),
+                        ]
+                        .spacing(8)
+                        .align_y(Center),
+                        cs.danger.scale_alpha(0.08),
+                        cs.danger.scale_alpha(0.22),
+                        Radius::MD,
+                    )
+                    .padding([8, 12]),
                 )
                 .push(
                     style::control(locale.common().retry, ButtonStyle::Quiet)
@@ -177,7 +196,7 @@ impl Agents {
         } else {
             body = body.push(
                 text(locale.panels().subagent_loading)
-                    .size(14)
+                    .size(TypeScale::UI)
                     .color(cs.muted),
             );
         }
@@ -218,17 +237,22 @@ impl Agents {
         let title = label(selected, if compact { 7 } else { 28 });
         let trigger = style::control_with(
             row![
-                container(text(title).size(14).wrapping(text::Wrapping::None))
-                    .max_width(if compact { 56.0 } else { 210.0 })
-                    .clip(true),
+                container(
+                    text(title)
+                        .size(TypeScale::UI)
+                        .font(shadcn_iced::font::medium())
+                        .wrapping(text::Wrapping::None)
+                )
+                .max_width(if compact { 64.0 } else { 210.0 })
+                .clip(true),
                 lucide::CHEVRON_DOWN.sized(12).color(cs.muted)
             ]
             .align_y(Center)
-            .spacing(3),
+            .spacing(4),
             ButtonStyle::Plain,
         )
         .size(Size::Xs)
-        .padding_x(4.0)
+        .padding_x(5.0)
         .on_press(Message::Toggle);
         let element: Element<'_, Message> = if self.open {
             let mut list = menu().width(266.0).item(
@@ -269,6 +293,7 @@ impl Agents {
                 .modal(true)
                 .close_on_select(true)
                 .menu_keys(true)
+                .animate(false)
                 .into()
         } else {
             trigger.into()

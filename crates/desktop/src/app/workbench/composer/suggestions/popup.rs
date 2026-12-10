@@ -8,12 +8,18 @@ use iced::{
 };
 
 use super::{Event as Suggestion, Message};
+use crate::app::motion;
 
 pub(in crate::app::workbench::composer) fn view(
     menu: Element<'_, Message>,
     inset: f32,
+    progress: f32,
+    open: bool,
 ) -> Element<'_, Message> {
-    Element::new(Anchor { menu, inset })
+    Element::new(Anchor {
+        menu: motion::popover_reveal(progress, open, menu).into(),
+        inset,
+    })
 }
 
 // The top edge of the composer anchors the menu without participating in its height.
@@ -214,6 +220,8 @@ mod tests {
         let mut anchor = view(
             menu.view(crate::app::i18n::Locale::En, Appearance::Light.colors()),
             4.,
+            1.0,
+            true,
         );
         let mut tree = Tree::new(&anchor);
         let size = Size::new(300., 280.);

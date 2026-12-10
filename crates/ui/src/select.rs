@@ -28,6 +28,7 @@ pub struct Select<'a, T, Message> {
     disabled: bool,
     invalid: bool,
     align_item_with_trigger: bool,
+    animate: bool,
 }
 
 /// Creates a compact [`Select`] with the given selected value.
@@ -46,6 +47,7 @@ pub fn select<'a, T: Clone + PartialEq + 'a, Message: Clone + 'a>(
         disabled: false,
         invalid: false,
         align_item_with_trigger: true,
+        animate: false,
     }
 }
 
@@ -127,6 +129,12 @@ impl<'a, T: Clone + PartialEq + 'a, Message: Clone + 'a> Select<'a, T, Message> 
         self.align_item_with_trigger = align;
         self
     }
+
+    /// Sets whether the popup animates when opening and closing.
+    pub fn animate(mut self, animate: bool) -> Self {
+        self.animate = animate;
+        self
+    }
 }
 
 fn trigger_height(size: Size) -> f32 {
@@ -136,10 +144,10 @@ fn trigger_height(size: Size) -> f32 {
     }
 }
 
-fn trigger_radius(size: Size, tokens: &shadcn_iced::Tokens) -> f32 {
+fn trigger_radius(size: Size, _tokens: &shadcn_iced::Tokens) -> f32 {
     match size {
-        Size::Default => tokens.radius_lg(),
-        Size::Sm => tokens.radius_md().min(10.0),
+        Size::Default => 8.0,
+        Size::Sm => crate::ITEM_RADIUS,
     }
 }
 
@@ -240,7 +248,7 @@ impl<'a, T: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, T, Mess
         let option_height = line_height + menu::ITEM_PADDING.top + menu::ITEM_PADDING.bottom;
         let label_height = label_leading + menu::ITEM_PADDING.top + menu::ITEM_PADDING.bottom;
 
-        let mut item_top = 4.0;
+        let mut item_top = 5.0;
         let mut aligned = None;
         let mut first = None;
         for entry in &select.entries {
@@ -302,13 +310,13 @@ impl<'a, T: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, T, Mess
         }
 
         let panel = container(listbox::region(
-            scrollable(list.padding(4).width(Length::Fill))
+            scrollable(list.padding(5).width(Length::Fill))
                 .width(Length::Fill)
                 .direction(scrollable::Direction::Vertical(scroll_area::scrollbar()))
                 .style(scroll_area::style),
         ))
         .padding(1)
-        .style(menu::panel);
+        .style(crate::floating_panel);
 
         let panel = if select.align_item_with_trigger {
             panel
@@ -316,9 +324,7 @@ impl<'a, T: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, T, Mess
             panel.max_height(360)
         };
 
-        let content = menu::shadow(panel, false);
-
-        let anchored = Anchored::new(trigger, content)
+        let anchored = Anchored::new(trigger, panel)
             .side(Side::Bottom)
             .align(Align::Start)
             .anchor_width(144.0)
@@ -327,7 +333,7 @@ impl<'a, T: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, T, Mess
             .close_on_select(true)
             .menu_keys(true)
             .modal(true)
-            .animate(false)
+            .animate(select.animate)
             .focus_ring(move |theme| {
                 let t = tokens(theme);
                 style::focus_visible(&t, trigger_radius(size, &t))

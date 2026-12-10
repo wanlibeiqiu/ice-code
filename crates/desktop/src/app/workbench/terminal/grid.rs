@@ -181,13 +181,13 @@ mod tests {
         let light = grid.feed(query, Palette::new(Appearance::Light), metrics);
         assert_eq!(
             light.concat(),
-            b"\x1b]11;rgb:f9f9/f7f7/f5f5\x07\x1b]4;1;rgb:a1a1/3535/2727\x07"
+            b"\x1b]11;rgb:ffff/ffff/ffff\x07\x1b]4;1;rgb:a1a1/3535/2727\x07"
         );
 
         let forest = grid.feed(query, Palette::new(Appearance::Forest), metrics);
         assert_eq!(
             forest.concat(),
-            b"\x1b]11;rgb:1919/2727/2020\x07\x1b]4;1;rgb:e1e1/6969/7575\x07"
+            b"\x1b]11;rgb:1313/2020/1a1a\x07\x1b]4;1;rgb:e1e1/6969/7575\x07"
         );
 
         let customized = grid.feed(

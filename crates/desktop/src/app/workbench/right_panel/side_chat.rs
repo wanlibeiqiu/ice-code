@@ -14,7 +14,7 @@ use super::super::composer::primary_action::PrimaryAction;
 use crate::app::{
     backend,
     i18n::Locale,
-    style::{self, Colors},
+    style::{self, Colors, Radius, TypeScale},
 };
 
 #[derive(Clone, Debug)]
@@ -355,14 +355,22 @@ impl Panel {
         let header = column![
             row![
                 lucide::LOCK.sized(13).color(colors.muted),
-                text(pt.side_chat_read_only).size(13).color(colors.text),
+                text(pt.side_chat_read_only)
+                    .size(TypeScale::UI)
+                    .font(shadcn_iced::font::medium())
+                    .color(colors.text),
             ]
             .spacing(6)
             .align_y(Center),
-            text(context).size(12).color(colors.muted),
+            text(context).size(TypeScale::CAPTION).color(colors.muted),
         ]
         .spacing(3);
-        let mut body = column![header, timeline(parent_id, child, locale, colors)].spacing(10);
+        let mut body = column![
+            header,
+            style::hairline_h(colors.border_subtle, 0.0),
+            timeline(parent_id, child, locale, colors),
+        ]
+        .spacing(10);
         if let Some(chat) = chat {
             if let Some(error) = &chat.error {
                 body = body.push(text(error).size(13).color(colors.danger));
@@ -419,14 +427,15 @@ fn timeline<'a>(
     };
     let mut messages = column![].spacing(13).width(Fill);
     for run in &thread.runs {
-        let prompt = style::surface(
-            container(text(&run.prompt).size(14).color(colors.text)).padding(9),
-            colors.selected,
-            9.0,
+        let prompt = style::bordered_surface(
+            container(text(&run.prompt).size(TypeScale::BODY).color(colors.text)).padding([8, 12]),
+            colors.surface_subtle,
+            colors.border_subtle,
+            Radius::LG,
         );
         messages = messages.push(container(prompt).align_right(Fill));
         for reply in &run.replies {
-            messages = messages.push(text(&reply.text).size(14).color(colors.text));
+            messages = messages.push(text(&reply.text).size(TypeScale::BODY).color(colors.text));
         }
         let status = match run.status {
             RunStatus::Starting => Some(pt.side_chat_starting),

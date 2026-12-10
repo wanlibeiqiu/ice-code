@@ -8,6 +8,9 @@ name = "ice_grammars"
 path = "src/grammars.rs"
 crate-type = ["cdylib"]
 
+[features]
+hot = ["iced/hot"]
+
 [dependencies]
 clap = { workspace = true, features = ["derive"] }
 t3coder-core = { path = "../core" }

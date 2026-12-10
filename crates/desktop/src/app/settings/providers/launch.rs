@@ -220,8 +220,9 @@ pub(super) fn accent(catalog: &ProviderCatalog, fallback: iced::Color) -> iced::
             s.accent_color
                 .as_deref()
                 .and_then(style::parse_color)
+                .map(|color| color.scale_alpha(fallback.a))
                 .unwrap_or(if catalog.driver == ProviderDriver::Claude {
-                    iced::color!(0xd97757)
+                    iced::color!(0xd97757).scale_alpha(fallback.a)
                 } else {
                     fallback
                 })
@@ -246,9 +247,11 @@ pub(super) fn colors(
     ] {
         colors = colors.push(
             style::control_with(
-                text("●")
-                    .size(16)
-                    .color(style::parse_color(hex).unwrap_or(cs.text)),
+                text("●").size(16).color(
+                    style::parse_color(hex)
+                        .map(|color| color.scale_alpha(cs.opacity))
+                        .unwrap_or(cs.text),
+                ),
                 ButtonStyle::Quiet,
             )
             .size(Size::IconXs)

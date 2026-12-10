@@ -5,7 +5,6 @@ use crate::app::i18n::Locale;
 pub(in crate::app) struct Text {
     // Details pane
     pub(in crate::app) local_environment: &'static str,
-    pub(in crate::app) add_project_script: &'static str,
     pub(in crate::app) lineage: &'static str,
     pub(in crate::app) previous_agents: &'static str,
     pub(in crate::app) reading_agent_history: &'static str,
@@ -21,7 +20,6 @@ pub(in crate::app) struct Text {
     pub(in crate::app) finding_local_editors: &'static str,
     pub(in crate::app) finding_local_editors_ellipsis: &'static str,
     pub(in crate::app) no_supported_local_editors: &'static str,
-    pub(in crate::app) other_repositories: &'static str,
     pub(in crate::app) git_operation: &'static str,
     pub(in crate::app) commit: &'static str,
     pub(in crate::app) push_repository: &'static str,
@@ -212,7 +210,6 @@ pub(in crate::app) struct Text {
 
 const EN: Text = Text {
     local_environment: "Local environment",
-    add_project_script: "Add project script",
     lineage: "Lineage",
     previous_agents: "Previous agents",
     reading_agent_history: "Reading agent history…",
@@ -228,7 +225,6 @@ const EN: Text = Text {
     finding_local_editors: "Finding local editors",
     finding_local_editors_ellipsis: "Finding local editors…",
     no_supported_local_editors: "No supported local editors detected",
-    other_repositories: "Other repositories…",
     git_operation: "Git operation…",
     commit: "Commit",
     push_repository: "Push repository",
@@ -407,7 +403,6 @@ const EN: Text = Text {
 
 const ZH_CN: Text = Text {
     local_environment: "本地运行环境",
-    add_project_script: "添加项目脚本",
     lineage: "子智能体",
     previous_agents: "历史子智能体",
     reading_agent_history: "正在读取智能体历史…",
@@ -423,7 +418,6 @@ const ZH_CN: Text = Text {
     finding_local_editors: "正在查找本地编辑器",
     finding_local_editors_ellipsis: "正在查找本地编辑器…",
     no_supported_local_editors: "未检测到受支持的本地编辑器",
-    other_repositories: "其他仓库…",
     git_operation: "Git 操作中…",
     commit: "提交",
     push_repository: "推送仓库",

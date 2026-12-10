@@ -984,7 +984,8 @@ fn provider_row<'a>(
             ),
             label
         ]
-        .spacing(rem(0.6875)),
+        .spacing(rem(0.6875))
+        .align_y(Center),
     )
     .width(Fill)
     .padding(
@@ -1296,7 +1297,7 @@ pub(super) fn detail_row_keyed<'a>(
     cs: Colors,
 ) -> Element<'a, SettingsMessage> {
     let label = column![
-        text(title).size(TEXT_SM),
+        text(title).size(ice_ui::DEFAULT_TEXT_SIZE),
         description.map(|description| text(description).size(TEXT_XS).color(cs.muted)),
     ]
     .spacing(4)

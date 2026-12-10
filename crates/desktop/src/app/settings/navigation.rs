@@ -1,14 +1,23 @@
+use std::sync::LazyLock;
+
 use iced::{
     Color, Element, Fill, Task,
     widget::{Id, column, container, operation, row, scrollable::AbsoluteOffset, svg, text},
 };
-use shadcn_iced::{button::Size as ButtonSize, icon::lucide, input::input, kbd::kbd};
+use shadcn_iced::{
+    button::{self, Size as ButtonSize, Variant},
+    font,
+    icon::lucide,
+    input::input,
+    kbd::kbd,
+    primitive::Pressable,
+};
 
 use super::{Message, Page, TEXT_SM, TEXT_XS, rem};
 use crate::app::{
     i18n::Locale,
     scrolling,
-    style::{self, ButtonStyle, Colors},
+    style::{self, ButtonStyle, Colors, Radius, TypeScale},
 };
 
 pub(super) const CONTENT: Id = Id::new("settings-content");
@@ -303,10 +312,10 @@ pub(super) fn sidebar(page: Page, query: &str, cs: Colors, locale: Locale) -> El
     let common = locale.common();
     let settings = locale.settings();
     let search_box = row![
-        lucide::SEARCH.sized(rem(1.0)).color(cs.muted),
+        lucide::SEARCH.sized(13.5).color(cs.faint),
         input(common.search, query)
             .id(SEARCH)
-            .text_size(TEXT_SM)
+            .text_size(TypeScale::UI)
             .chromeless(true)
             .padding([4, 0])
             .on_input(Message::Search)
@@ -325,31 +334,44 @@ pub(super) fn sidebar(page: Page, query: &str, cs: Colors, locale: Locale) -> El
     ]
     .align_y(iced::Center)
     .spacing(8);
-    let search_box = container(search_box).padding([2, 8]);
+    let search_stroke = if query.is_empty() {
+        cs.border_subtle
+    } else {
+        cs.accent.scale_alpha(0.6)
+    };
+    let search_box =
+        style::bordered_surface(search_box, cs.surface_subtle, search_stroke, Radius::SM)
+            .padding([1, 8]);
     let body = if query.trim().is_empty() {
         column(SECTIONS.iter().map(|(heading, pages)| {
-            let mut group = column![].spacing(rem(0.25));
+            let mut group = column![].spacing(rem(0.2));
             if let Some(heading) = heading {
                 group = group.push(
-                    container(text(heading.label(locale)).size(TEXT_XS).color(cs.muted))
-                        .padding([0.0, rem(0.5)]),
+                    container(
+                        text(heading.label(locale))
+                            .size(TypeScale::MICRO)
+                            .font(font::semibold())
+                            .color(cs.faint),
+                    )
+                    .padding([0.0, rem(0.625)]),
                 );
             }
             for target in *pages {
                 let selected =
                     *target == page || (*target == Page::About && page == Page::Licenses);
                 let ink = if selected { cs.text } else { cs.muted };
+                let mut label = text(target.name(locale))
+                    .size(rem(0.875))
+                    .color(ink)
+                    .width(Fill);
+                if selected {
+                    label = label.font(font::medium());
+                }
                 group = group.push(
                     style::control_with(
-                        row![
-                            icon(*target, ink),
-                            text(target.name(locale))
-                                .size(TEXT_SM)
-                                .color(ink)
-                                .width(Fill),
-                        ]
-                        .spacing(rem(0.5))
-                        .align_y(iced::Center),
+                        row![icon(*target, if selected { cs.accent } else { ink }), label]
+                            .spacing(rem(0.5))
+                            .align_y(iced::Center),
                         if selected {
                             ButtonStyle::Selected
                         } else {
@@ -364,7 +386,7 @@ pub(super) fn sidebar(page: Page, query: &str, cs: Colors, locale: Locale) -> El
             }
             group.into()
         }))
-        .spacing(rem(1.0))
+        .spacing(rem(0.85))
     } else {
         let mut results = search(query, locale).peekable();
         if results.peek().is_none() {
@@ -385,14 +407,16 @@ pub(super) fn sidebar(page: Page, query: &str, cs: Colors, locale: Locale) -> El
                         .then(|| text(page_name).size(TEXT_XS).color(cs.muted)),
                 ]
                 .width(Fill);
-                style::control_with(
+                Pressable::new(
                     row![icon(result.page, cs.muted), label]
                         .spacing(8)
-                        .align_y(iced::Center),
-                    ButtonStyle::Plain,
+                        .align_y(iced::Center)
+                        .width(Fill),
                 )
                 .width(Fill)
-                .padding_x(rem(0.625))
+                .padding([6.0, rem(0.625)])
+                .focusable(true)
+                .style(|theme, status| button::style(theme, status, Variant::Ghost))
                 .on_press(Message::Reveal(result.page, result.key))
                 .into()
             }))
@@ -440,13 +464,18 @@ fn icon(page: Page, color: Color) -> Element<'static, Message> {
         Page::About | Page::Licenses => lucide::INFO,
         Page::Archive => lucide::ARCHIVE,
         Page::Snapshots => {
-            return svg(svg::Handle::from_memory(
-                include_bytes!("../../../../../assets/settings/snapshot.svg").as_slice(),
-            ))
-            .width(rem(1.0))
-            .height(rem(1.0))
-            .style(move |_, _| svg::Style { color: Some(color) })
-            .into();
+            static SNAPSHOT_ICON: LazyLock<svg::Handle> = LazyLock::new(|| {
+                svg::Handle::from_memory(
+                    include_bytes!("../../../../../assets/settings/snapshot.svg").as_slice(),
+                )
+            });
+            let rgb = Color { a: 1.0, ..color };
+            return svg(SNAPSHOT_ICON.clone())
+                .width(rem(1.0))
+                .height(rem(1.0))
+                .opacity(color.a)
+                .style(move |_, _| svg::Style { color: Some(rgb) })
+                .into();
         }
     };
     icon.sized(rem(1.0)).color(color).into()

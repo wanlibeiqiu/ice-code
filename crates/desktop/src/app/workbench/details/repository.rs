@@ -20,7 +20,7 @@ use shadcn_iced::{
 };
 use t3coder_core::orchestration::Thread;
 
-use super::{control, error_text, label, placeholder};
+use super::{control, error_text, label};
 use crate::app::{
     backend,
     i18n::Locale,
@@ -283,23 +283,27 @@ impl Pane {
         )
     }
 
-    pub(super) fn view(&self, locale: Locale, cs: Colors) -> Element<'_, Message> {
-        let pt = locale.panels();
-        let mut body = column![];
+    pub(super) fn view(&self, locale: Locale, cs: Colors) -> Option<Element<'_, Message>> {
+        let error = self
+            .action_error
+            .as_deref()
+            .or(self.read_error.as_deref())
+            .filter(|_| self.commit.is_none());
+        if self.snapshot.is_none() && error.is_none() && self.commit.is_none() {
+            return None;
+        }
+        let mut body = column![].spacing(2);
         if let Some(repo) = &self.snapshot {
             body = body
                 .push(branch_picker(repo, self.busy(), locale, cs))
                 .push(self.commit_row(repo, locale, cs))
                 .push(changes_row(&repo.comparison, locale, cs));
         }
-        body = body.push(placeholder(lucide::PLUS, pt.other_repositories, cs));
-        if let Some(error) = self.action_error.as_deref().or(self.read_error.as_deref())
-            && self.commit.is_none()
-        {
+        if let Some(error) = error {
             body = body.push(error_text(error, cs));
         }
-        let base = container(body.width(Fill)).padding([4, 6]);
-        self.commit_dialog(base.into(), locale, cs)
+        let base = container(body.width(Fill)).padding([2, 2]);
+        Some(self.commit_dialog(base.into(), locale, cs))
     }
 
     fn commit_row(&self, repo: &Repository, locale: Locale, cs: Colors) -> Element<'_, Message> {

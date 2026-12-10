@@ -5,12 +5,17 @@ use iced::{
     Center, Element, Fill, Task,
     widget::{column, container, row, text},
 };
-use shadcn_iced::icon::lucide;
+use shadcn_iced::{
+    button::{self, Variant},
+    icon::lucide,
+    primitive::Pressable,
+};
 use t3coder_core::orchestration::{Subagent, SubagentStatus, Thread, record_subagents};
 
 use super::{control, error_text, label};
 use crate::app::{
     i18n::Locale,
+    motion::{self, Spring, SpringParams},
     scrolling,
     style::{self, ButtonStyle, Colors},
 };
@@ -26,18 +31,41 @@ pub(in crate::app) enum Message {
     },
 }
 
-#[derive(Default)]
 pub(super) struct Pane {
     thread: Option<String>,
     has_native_history: bool,
     selection: u64,
     open: bool,
+    open_spring: Spring,
     loading: bool,
     history: Option<Vec<Subagent>>,
     error: Option<String>,
 }
 
+impl Default for Pane {
+    fn default() -> Self {
+        Self {
+            thread: None,
+            has_native_history: false,
+            selection: 0,
+            open: false,
+            open_spring: Spring::settled(0.0, SpringParams::SNAPPY),
+            loading: false,
+            history: None,
+            error: None,
+        }
+    }
+}
+
 impl Pane {
+    pub(super) fn is_animating(&self) -> bool {
+        self.open_spring.is_active()
+    }
+
+    pub(super) fn advance_motion(&mut self, dt: f32) {
+        self.open_spring.step(dt);
+    }
+
     pub(super) fn sync(
         &mut self,
         thread: Option<&Thread>,
@@ -48,6 +76,7 @@ impl Pane {
             self.thread = id.map(ToOwned::to_owned);
             self.selection += 1;
             self.open = false;
+            self.open_spring.snap_to(0.0);
             self.loading = false;
             self.history = None;
             self.error = None;
@@ -84,6 +113,8 @@ impl Pane {
         match message {
             Message::Toggle => {
                 self.open = !self.open;
+                self.open_spring
+                    .animate_to(if self.open { 1.0 } else { 0.0 });
                 if self.open {
                     return self.load(session);
                 }
@@ -181,19 +212,25 @@ impl Pane {
             )
             .on_press(Message::Toggle),
         );
-        if self.open {
+        let progress = self
+            .open_spring
+            .effective(if self.open { 1.0 } else { 0.0 })
+            .clamp(0.0, 1.0);
+        if self.open || progress > 0.001 {
+            let mut section = column![];
             if self.loading {
-                body = body.push(
+                section = section.push(
                     container(text(pt.reading_agent_history).size(12).color(cs.muted))
                         .padding([4, 8]),
                 );
             }
             if let Some(error) = &self.error {
-                body = body.push(error_text(error, cs)).push(
+                section = section.push(error_text(error, cs)).push(
                     style::control(pt.retry_history, ButtonStyle::Quiet).on_press(Message::Load),
                 );
             }
-            body = body.push(agent_list(&previous, locale, cs));
+            section = section.push(agent_list(&previous, locale, cs));
+            body = body.push(motion::collapse(progress, self.open, section).fade(true));
         }
         Some(body.padding([4, 6]).into())
     }
@@ -224,7 +261,7 @@ fn agent_row<'a>(agent: &Subagent, locale: Locale, cs: Colors) -> Element<'a, Me
         .model
         .as_deref()
         .map_or_else(|| status.to_owned(), |model| format!("{status} · {model}"));
-    control(
+    Pressable::new(
         row![
             lucide::BOT.sized(14).color(cs.muted),
             column![
@@ -236,11 +273,16 @@ fn agent_row<'a>(agent: &Subagent, locale: Locale, cs: Colors) -> Element<'a, Me
             .width(Fill)
             .spacing(2)
         ]
-        .height(42)
-        .padding([2, 8])
+        .width(Fill)
+        .height(Fill)
         .spacing(8)
         .align_y(Center),
     )
+    .width(Fill)
+    .height(42)
+    .padding([2, 8])
+    .focusable(true)
+    .style(|theme, status| button::style(theme, status, Variant::Ghost))
     .on_press(Message::Select(agent.id.clone()))
     .into()
 }
